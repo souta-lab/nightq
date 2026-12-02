@@ -2,6 +2,7 @@
 
 **A markdown work-queue CLI with a timestamped stream log and stall detection.**
 
+[![CI](https://github.com/souta-lab/nightq/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/souta-lab/nightq/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Runtime: Bun](https://img.shields.io/badge/Runtime-Bun-black?logo=bun)](https://bun.sh)
 [![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#-design)
