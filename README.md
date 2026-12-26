@@ -7,7 +7,7 @@
 [![Runtime: Bun](https://img.shields.io/badge/Runtime-Bun-black?logo=bun)](https://bun.sh)
 [![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#-design)
 
-`nightq` manages a work queue as **plain markdown files** — no database, no server, no lock-in. The queue is a file a human can read and edit by hand; the CLI just keeps its format honest, appends a timestamped log of everything that happens, and can tell you when work has **stalled**: items are marked as in-progress, but nothing has been updated for a while.
+`nightq` manages a work queue as **plain markdown files**: no database, no server, no lock-in. The queue is a file a human can read and edit by hand; the CLI just keeps its format honest, appends a timestamped log of everything that happens, and can tell you when work has **stalled**: items are marked as in-progress, but nothing has been updated for a while.
 
 It was built for long-running, semi-autonomous work sessions (overnight coding runs, batch jobs with a human watcher), where "the worker went quiet an hour ago" is the failure mode you actually need to catch.
 
@@ -28,7 +28,7 @@ It was built for long-running, semi-autonomous work sessions (overnight coding r
 
 - **The queue is the state.** Everything lives in two markdown files. If the worker dies, the next one reads the files and continues. Nothing is held in a process's memory.
 - **The log is the proof.** Every mutation appends a `- [HH:MM] ...` line to the stream log, so a watcher can reconstruct the night minute by minute.
-- **Stalls are detectable.** `nightq watch` exits non-zero when items are `DOING` but neither the queue nor the log has been updated within a threshold — exactly the signal a cron job or heartbeat needs.
+- **Stalls are detectable.** `nightq watch` exits non-zero when items are `DOING` but neither the queue nor the log has been updated within a threshold, which is exactly the signal a cron job or heartbeat needs.
 
 ## 📦 Install
 
@@ -136,9 +136,9 @@ $ echo $?
 - the queue file's modification time, and
 - the latest `- [HH:MM]` timestamp in today's stream log.
 
-If at least one item is `DOING` and the last update is older than the threshold, it prints `STALLED` and exits `1`. In every other situation (including "nothing is DOING") it prints `OK` and exits `0`. Durations accept `20m`, `90s`, `1h`, or a bare number of seconds. Drop it into a cron job or a heartbeat loop and alert on the exit code — that's the whole integration.
+If at least one item is `DOING` and the last update is older than the threshold, it prints `STALLED` and exits `1`. In every other situation (including "nothing is DOING") it prints `OK` and exits `0`. Durations accept `20m`, `90s`, `1h`, or a bare number of seconds. Drop it into a cron job or a heartbeat loop and alert on the exit code; that's the whole integration.
 
-Log timestamps are interpreted in one configured time zone (`NIGHTQ_TZ`, default `Asia/Tokyo`), and a log timestamp more than 5 minutes in the future is treated as a wrong-clock writer and ignored — it cannot mask a real stall.
+Log timestamps are interpreted in one configured time zone (`NIGHTQ_TZ`, default `Asia/Tokyo`), and a log timestamp more than 5 minutes in the future is treated as a wrong-clock writer and ignored, so it cannot mask a real stall.
 
 ## 📄 File format
 
@@ -150,7 +150,7 @@ N. [STATE] title
    - BLOCKED: the reason, for BLOCKED items
 ```
 
-`STATE` is one of `TODO` / `DOING` / `DONE` / `BLOCKED`. Parsing is tolerant: headings, prose and blank lines anywhere in the file are preserved verbatim on rewrite. **Item numbers are stable identities, not positions** — they are preserved exactly as written (gaps and out-of-order sections are fine), prose elsewhere in the file can safely refer to items by number, and a new item gets `max + 1`. Text after the state inside the brackets (e.g. `33. [DONE（merged, deploy pending）] ...`) is kept as an annotation suffix and survives state changes. Notes indented with anything other than the canonical three spaces are preserved as prose, untouched. Log timestamps are stamped and read in the `NIGHTQ_TZ` zone (default `Asia/Tokyo`). You can edit the queue in your editor mid-run; the CLI will not fight you.
+`STATE` is one of `TODO` / `DOING` / `DONE` / `BLOCKED`. Parsing is tolerant: headings, prose and blank lines anywhere in the file are preserved verbatim on rewrite. **Item numbers are stable identities, not positions**: they are preserved exactly as written (gaps and out-of-order sections are fine), prose elsewhere in the file can safely refer to items by number, and a new item gets `max + 1`. Text after the state inside the brackets (e.g. `33. [DONE（merged, deploy pending）] ...`) is kept as an annotation suffix and survives state changes. Notes indented with anything other than the canonical three spaces are preserved as prose, untouched. Log timestamps are stamped and read in the `NIGHTQ_TZ` zone (default `Asia/Tokyo`). You can edit the queue in your editor mid-run; the CLI will not fight you.
 
 ## 🧩 Design
 
@@ -167,7 +167,7 @@ bun run src/cli.ts --help
 
 ## 📝 Changelog
 
-### v0.2.0 — dogfooded on a real night queue
+### v0.2.0: dogfooded on a real night queue
 
 Found by running nightq against the live queue it was built for (64 items, mixed sections, prose completion records):
 
