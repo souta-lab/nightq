@@ -67,6 +67,13 @@ export function setState(doc: QueueDoc, n: number, state: State, note?: string):
   } else if (note !== undefined) item.notes.push(note);
   return item;
 }
+export function searchItems(doc: QueueDoc, query: string, state?: State): QueueItem[] {
+  singleLine(query, 'Query');
+  const needle = query.toLowerCase();
+  return doc.items.filter(item =>
+    (state === undefined || item.state === state) &&
+    (item.title.toLowerCase().includes(needle) || item.notes.some(note => note.toLowerCase().includes(needle))));
+}
 export async function loadQueue(path: string): Promise<QueueDoc> { return parseQueue(await readFile(path, 'utf8')); }
 export async function saveQueue(path: string, doc: QueueDoc): Promise<void> { await writeFile(path, renderQueue(doc)); }
 function isMissing(error: unknown): boolean { return (error as NodeJS.ErrnoException).code === 'ENOENT'; }
@@ -176,6 +183,7 @@ Commands:
   init                          Create missing queue and log files
   add "<title>" [--note <text>]   Add a TODO item
   list [--json]                 List items and state counts; --json prints machine-readable JSON
+  search <query...> [--state <state>] [--json]  Search titles and notes (case-insensitive); --state filters by TODO/DOING/DONE/BLOCKED
   claim <n>                     Set an item to DOING
   done <n> [--note <text>]        Complete an item
   block <n> <reason...>          Block an item with a reason
@@ -264,7 +272,7 @@ export async function runCli(argv: string[], print: (text: string) => void = con
     }
     return 0;
   }
-  if (!['add', 'list', 'claim', 'done', 'block'].includes(command)) throw new Error(`Unknown command: ${command}`);
+  if (!['add', 'list', 'search', 'claim', 'done', 'block'].includes(command)) throw new Error(`Unknown command: ${command}`);
   const note = command === 'add' || command === 'done' ? option('--note') : undefined;
   let doc: QueueDoc;
   try { doc = await loadQueue(queue); }
@@ -284,6 +292,28 @@ export async function runCli(argv: string[], print: (text: string) => void = con
     } else {
       for (const item of doc.items) print(`${item.number}. [${item.state}${item.stateSuffix}] ${item.title}`);
       print(`— ${count('TODO')} todo, ${count('DOING')} doing, ${count('DONE')} done, ${count('BLOCKED')} blocked`);
+    }
+    return 0;
+  }
+  if (command === 'search') {
+    const stateRaw = option('--state');
+    let state: State | undefined;
+    if (stateRaw !== undefined) {
+      if (!['TODO', 'DOING', 'DONE', 'BLOCKED'].includes(stateRaw)) throw new Error(`Invalid state: ${stateRaw}`);
+      state = stateRaw as State;
+    }
+    let json = false;
+    const jsonIndex = args.indexOf('--json');
+    if (jsonIndex >= 0) { json = true; args.splice(jsonIndex, 1); }
+    if (!args.length) throw new Error('Usage: search <query...> [--state <state>] [--json]');
+    const query = args.join(' ');
+    const matches = searchItems(doc, query, state);
+    const serialize = (item: QueueItem) => ({ number: item.number, state: item.state, stateSuffix: item.stateSuffix, title: item.title, notes: item.notes });
+    if (json) {
+      print(JSON.stringify({ query, state: state ?? null, items: matches.map(serialize), count: matches.length, queue }));
+    } else {
+      for (const item of matches) print(`${item.number}. [${item.state}${item.stateSuffix}] ${item.title}`);
+      print(`— ${matches.length} match(es) for "${query}"${state ? ` in ${state}` : ''}`);
     }
     return 0;
   }
