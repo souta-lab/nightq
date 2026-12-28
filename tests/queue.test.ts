@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addItem, appendLog, checkWatch, loadQueue, parseDuration, parseLogTime, parseQueue, QUEUE_TEMPLATE, renderQueue, runCli, saveQueue, setState } from '../src/queue.ts';
+import { addItem, appendLog, checkWatch, computeStats, loadQueue, parseDuration, parseLogTime, parseQueue, QUEUE_TEMPLATE, renderQueue, runCli, saveQueue, setState } from '../src/queue.ts';
 
 let dir: string, queue: string, log: string;
 beforeEach(async () => {
@@ -131,6 +131,73 @@ describe('watch', () => {
     const { code, out } = await cliCapture('list');
     expect(code).toBe(0);
     expect(out).toEqual(['1. [TODO] One', '2. [DOING] Two', '— 1 todo, 1 doing, 0 done, 0 blocked']);
+  });
+});
+
+describe('stats', () => {
+  const now = new Date(2026, 5, 15, 12, 0, 0);
+  async function fixture() {
+    await writeFile(queue, '# Queue\n\n1. [TODO] Old todo\n2. [TODO] New todo\n3. [DOING] Stuck work\n4. [DONE] Finished\n5. [BLOCKED] Waiting\n');
+    await appendLog(log, 'Item 1 added: Old todo', new Date(now.getTime() - 60 * 60_000));
+    await appendLog(log, 'Item 2 added: New todo', new Date(now.getTime() - 10 * 60_000));
+    await appendLog(log, 'Item 3 claimed: Stuck work', new Date(now.getTime() - 90 * 60_000));
+    const old = new Date(now.getTime() - 10 * 60_000);
+    await utimes(queue, old, old);
+  }
+  test('counts by state and picks oldest TODO/DOING by last log activity', async () => {
+    await fixture();
+    const stats = await computeStats(queue, log, now);
+    expect(stats.counts).toEqual({ TODO: 2, DOING: 1, DONE: 1, BLOCKED: 1 });
+    expect(stats.total).toBe(5);
+    expect(stats.oldestTodo).toMatchObject({ number: 1, title: 'Old todo' });
+    expect(stats.oldestTodo?.ageMs).toBe(60 * 60_000);
+    expect(stats.oldestDoing).toMatchObject({ number: 3, title: 'Stuck work' });
+    expect(stats.oldestDoing?.ageMs).toBe(90 * 60_000);
+  });
+  test('items without log mentions fall back to queue mtime', async () => {
+    await writeFile(queue, '# Queue\n\n7. [TODO] Silent\n');
+    await writeFile(log, '# Stream Log\n');
+    const old = new Date(now.getTime() - 45 * 60_000);
+    await utimes(queue, old, old);
+    const stats = await computeStats(queue, log, now);
+    expect(stats.oldestTodo).toMatchObject({ number: 7 });
+    expect(stats.oldestTodo?.ageMs).toBe(45 * 60_000);
+    expect(stats.oldestDoing).toBeNull();
+  });
+  test('missing log file is tolerated', async () => {
+    await writeFile(queue, '# Queue\n\n1. [DOING] Work\n');
+    const stats = await computeStats(queue, log, now);
+    expect(stats.oldestDoing).toMatchObject({ number: 1 });
+  });
+  async function cliCapture(...args: string[]) {
+    const out: string[] = [];
+    const code = await runCli(['--queue', queue, ...args, '--log', log], text => out.push(text));
+    return { code, out };
+  }
+  test('stats --json prints counts and candidates as machine-readable JSON', async () => {
+    await fixture();
+    const { code, out } = await cliCapture('stats', '--json');
+    expect(code).toBe(0);
+    expect(out).toHaveLength(1);
+    const parsed = JSON.parse(out[0]!);
+    expect(parsed).toMatchObject({ counts: { TODO: 2, DOING: 1, DONE: 1, BLOCKED: 1 }, total: 5, queue, log });
+    expect(parsed.oldestTodo).toMatchObject({ number: 1, title: 'Old todo', state: 'TODO' });
+    expect(parsed.oldestDoing).toMatchObject({ number: 3, title: 'Stuck work', state: 'DOING' });
+    expect(typeof parsed.oldestTodo.ageMinutes).toBe('number');
+    expect(typeof parsed.checkedAt).toBe('string');
+  });
+  test('stats human output lists counts and oldest candidates', async () => {
+    await fixture();
+    const { code, out } = await cliCapture('stats');
+    expect(code).toBe(0);
+    expect(out[0]).toBe('Total: 5 item(s)');
+    expect(out[1]).toBe('TODO: 2, DOING: 1, DONE: 1, BLOCKED: 1');
+    expect(out[2]).toContain('Oldest TODO: #1 Old todo');
+    expect(out[3]).toContain('Oldest DOING: #3 Stuck work');
+  });
+  test('stats rejects unknown extra arguments alongside --json', async () => {
+    await fixture();
+    await expect(cliCapture('stats', '--json', 'bogus')).rejects.toThrow('Unexpected stats arguments');
   });
 });
 
