@@ -118,7 +118,7 @@ And `stream-log.md`:
 | `nightq done <n> [--note <text>]` | Mark item *n* as `DONE`, optionally adding a note |
 | `nightq block <n> <reason...>` | Mark item *n* as `BLOCKED` with a reason note |
 | `nightq log "<message>"` | Append a timestamped entry to the stream log |
-| `nightq watch [--stall <dur>]` | Stall detection (see below) |
+| `nightq watch [--stall <dur>] [--json]` | Stall detection (see below) |
 
 Global flags `--queue <path>` and `--log <path>` can appear anywhere and override the default file locations, so one directory can host several queues.
 
@@ -137,6 +137,15 @@ $ echo $?
 - the latest `- [HH:MM]` timestamp in today's stream log.
 
 If at least one item is `DOING` and the last update is older than the threshold, it prints `STALLED` and exits `1`. In every other situation (including "nothing is DOING") it prints `OK` and exits `0`. Durations accept `20m`, `90s`, `1h`, or a bare number of seconds. Drop it into a cron job or a heartbeat loop and alert on the exit code; that's the whole integration.
+
+For consumers that need the details rather than just the exit code, `nightq watch --json` prints a single JSON object on stdout (the exit code is unchanged):
+
+```console
+$ nightq watch --stall 20m --json
+{"stalled":true,"status":"STALLED","doingCount":1,"stallThresholdMs":1200000,"ageMs":2400000,"ageMinutes":40,"lastUpdate":"2026-06-15T03:00:00.000Z","checkedAt":"2026-06-15T03:40:00.000Z","queue":"QUEUE.md","log":"stream-log.md"}
+```
+
+Fields: `stalled` (boolean), `status` (`STALLED` or `OK`), `doingCount`, `stallThresholdMs`, `ageMs` and `ageMinutes` (age of the last update), `lastUpdate` and `checkedAt` (ISO 8601 timestamps), and the `queue` / `log` paths that were checked.
 
 Log timestamps are interpreted in one configured time zone (`NIGHTQ_TZ`, default `Asia/Tokyo`), and a log timestamp more than 5 minutes in the future is treated as a wrong-clock writer and ignored, so it cannot mask a real stall.
 

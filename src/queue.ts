@@ -147,7 +147,7 @@ Commands:
   done <n> [--note <text>]        Complete an item
   block <n> <reason...>          Block an item with a reason
   log <message...>              Append a stream log entry
-  watch [--stall <dur>]          Check for stalled work (default 20m)
+  watch [--stall <dur>] [--json]  Check for stalled work (default 20m); --json prints machine-readable JSON
   help, --help                  Show help
 Global flags --queue and --log may appear anywhere (defaults: QUEUE.md, stream-log.md).
 Durations: 20m, 90s, 1h, or seconds such as 45.`;
@@ -181,10 +181,28 @@ export async function runCli(argv: string[], print: (text: string) => void = con
   if (command === 'log') { await appendLog(log, args.join(' ')); return 0; }
   if (command === 'watch') {
     const stall = parseDuration(option('--stall') ?? '20m');
+    let json = false;
+    const jsonIndex = args.indexOf('--json');
+    if (jsonIndex >= 0) { json = true; args.splice(jsonIndex, 1); }
     if (args.length) throw new Error('Unexpected watch arguments');
     const result = await checkWatch(queue, log, stall);
-    const age = result.ageMs === null ? 'unknown' : `${Math.floor(Math.max(0, result.ageMs) / 60_000)}m`;
-    print(`${result.stalled ? 'STALLED' : 'OK'}: ${result.doingCount} item(s) in DOING, no update for ${age}`);
+    if (json) {
+      print(JSON.stringify({
+        stalled: result.stalled,
+        status: result.stalled ? 'STALLED' : 'OK',
+        doingCount: result.doingCount,
+        stallThresholdMs: stall,
+        ageMs: result.ageMs,
+        ageMinutes: result.ageMs === null ? null : Math.floor(Math.max(0, result.ageMs) / 60_000),
+        lastUpdate: result.lastUpdate === null ? null : result.lastUpdate.toISOString(),
+        checkedAt: new Date().toISOString(),
+        queue,
+        log,
+      }));
+    } else {
+      const age = result.ageMs === null ? 'unknown' : `${Math.floor(Math.max(0, result.ageMs) / 60_000)}m`;
+      print(`${result.stalled ? 'STALLED' : 'OK'}: ${result.doingCount} item(s) in DOING, no update for ${age}`);
+    }
     return result.stalled ? 1 : 0;
   }
   if (!['add', 'list', 'claim', 'done', 'block'].includes(command)) throw new Error(`Unknown command: ${command}`);
