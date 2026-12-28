@@ -67,6 +67,19 @@ export function setState(doc: QueueDoc, n: number, state: State, note?: string):
   } else if (note !== undefined) item.notes.push(note);
   return item;
 }
+export function reopenItem(doc: QueueDoc, n: number, note?: string): QueueItem {
+  if (!Number.isSafeInteger(n) || n < 1) throw new Error(`Item ${n} is out of range`);
+  const matches = doc.items.filter(item => item.number === n);
+  if (matches.length === 0) throw new Error(`Item ${n} is out of range`);
+  if (matches.length > 1) throw new Error(`Item ${n} is ambiguous: duplicate numbers in queue`);
+  const item = matches[0]!;
+  if (item.state !== 'DONE' && item.state !== 'BLOCKED') throw new Error(`Item ${n} is ${item.state} and cannot be reopened`);
+  if (note !== undefined) singleLine(note, 'Note');
+  item.state = 'TODO';
+  item.notes = item.notes.filter(value => !value.startsWith('BLOCKED: '));
+  if (note !== undefined) item.notes.push(note);
+  return item;
+}
 export function searchItems(doc: QueueDoc, query: string, state?: State): QueueItem[] {
   singleLine(query, 'Query');
   const needle = query.toLowerCase();
@@ -186,6 +199,7 @@ Commands:
   search <query...> [--state <state>] [--json]  Search titles and notes (case-insensitive); --state filters by TODO/DOING/DONE/BLOCKED
   claim <n>                     Set an item to DOING
   done <n> [--note <text>]        Complete an item
+  reopen <n> [--note <text>] [--json]  Reopen a DONE or BLOCKED item back to TODO (clears the BLOCKED reason); --json prints machine-readable JSON
   block <n> <reason...>          Block an item with a reason
   log <message...>              Append a stream log entry
   watch [--stall <dur>] [--json]  Check for stalled work (default 20m); --json prints machine-readable JSON
@@ -272,8 +286,8 @@ export async function runCli(argv: string[], print: (text: string) => void = con
     }
     return 0;
   }
-  if (!['add', 'list', 'search', 'claim', 'done', 'block'].includes(command)) throw new Error(`Unknown command: ${command}`);
-  const note = command === 'add' || command === 'done' ? option('--note') : undefined;
+  if (!['add', 'list', 'search', 'claim', 'done', 'block', 'reopen'].includes(command)) throw new Error(`Unknown command: ${command}`);
+  const note = command === 'add' || command === 'done' || command === 'reopen' ? option('--note') : undefined;
   let doc: QueueDoc;
   try { doc = await loadQueue(queue); }
   catch (error) { if (command === 'add' && isMissing(error)) doc = parseQueue(QUEUE_TEMPLATE); else throw error; }
@@ -324,6 +338,19 @@ export async function runCli(argv: string[], print: (text: string) => void = con
   } else {
     const raw = args.shift() ?? '';
     if (!/^[1-9]\d*$/.test(raw)) throw new Error('Item number must be a positive integer');
+    if (command === 'reopen') {
+      let json = false;
+      const jsonIndex = args.indexOf('--json');
+      if (jsonIndex >= 0) { json = true; args.splice(jsonIndex, 1); }
+      if (args.length) throw new Error('Unexpected reopen arguments');
+      item = reopenItem(doc, Number(raw), note);
+      await saveQueue(queue, doc);
+      const logTitleR = item.title.length > 120 ? `${item.title.slice(0, 120)}…` : item.title;
+      await appendLog(log, `Item ${item.number} reopened: ${logTitleR}`);
+      if (json) print(JSON.stringify({ number: item.number, state: item.state, title: item.title, notes: item.notes, queue }));
+      else print(`Item ${item.number} reopened: ${item.title}`);
+      return 0;
+    }
     if (command !== 'block' && args.length) throw new Error(`Unexpected ${command} arguments`);
     item = setState(doc, Number(raw), command === 'claim' ? 'DOING' : command === 'done' ? 'DONE' : 'BLOCKED', command === 'block' ? args.join(' ') : note);
   }

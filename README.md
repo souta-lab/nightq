@@ -117,6 +117,7 @@ And `stream-log.md`:
 | `nightq search <query...> [--state <state>] [--json]` | Search item titles and notes (case-insensitive); `--state` filters by state, `--json` prints machine-readable JSON |
 | `nightq claim <n>` | Mark item *n* as `DOING` |
 | `nightq done <n> [--note <text>]` | Mark item *n* as `DONE`, optionally adding a note |
+| `nightq reopen <n> [--note <text>] [--json]` | Reopen a `DONE` or `BLOCKED` item back to `TODO` (clears the `BLOCKED:` reason note) |
 | `nightq block <n> <reason...>` | Mark item *n* as `BLOCKED` with a reason note |
 | `nightq log "<message>"` | Append a timestamped entry to the stream log |
 | `nightq watch [--stall <dur>] [--json]` | Stall detection (see below) |
