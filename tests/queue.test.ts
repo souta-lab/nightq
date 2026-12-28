@@ -132,6 +132,34 @@ describe('watch', () => {
     expect(code).toBe(0);
     expect(out).toEqual(['1. [TODO] One', '2. [DOING] Two', '— 1 todo, 1 doing, 0 done, 0 blocked']);
   });
+  test('search matches titles and notes case-insensitively', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] Fix Login Bug\n   - unrelated note\n2. [DOING] Other work\n   - mentions LOGIN here\n3. [DONE] Nothing relevant\n');
+    const { code, out } = await cliCapture('search', 'login');
+    expect(code).toBe(0);
+    expect(out).toEqual(['1. [TODO] Fix Login Bug', '2. [DOING] Other work', '— 2 match(es) for "login"']);
+  });
+  test('search --state filters matches and --json prints machine-readable results', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] Fix Login Bug\n2. [DOING] Login page\n3. [DONE] Login cleanup\n');
+    const { code, out } = await cliCapture('search', 'login', '--state', 'DOING', '--json');
+    expect(code).toBe(0);
+    expect(out).toHaveLength(1);
+    const parsed = JSON.parse(out[0]!);
+    expect(parsed).toMatchObject({ query: 'login', state: 'DOING', count: 1, queue });
+    expect(parsed.items).toEqual([{ number: 2, state: 'DOING', stateSuffix: '', title: 'Login page', notes: [] }]);
+  });
+  test('search joins multi-word queries and reports zero matches', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] Fix login bug\n2. [TODO] Fix logout bug\n');
+    const { code, out } = await cliCapture('search', 'login', 'bug');
+    expect(code).toBe(0);
+    expect(out).toEqual(['1. [TODO] Fix login bug', '— 1 match(es) for "login bug"']);
+    const none = await cliCapture('search', 'nonexistent');
+    expect(none.out).toEqual(['— 0 match(es) for "nonexistent"']);
+  });
+  test('search rejects a missing query and an invalid state', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] Work\n');
+    await expect(cliCapture('search')).rejects.toThrow('Usage: search');
+    await expect(cliCapture('search', 'work', '--state', 'BOGUS')).rejects.toThrow('Invalid state: BOGUS');
+  });
 });
 
 test('round trip preserves prose, blank lines, and literal numbers', () => {
