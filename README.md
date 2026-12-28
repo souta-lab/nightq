@@ -120,6 +120,7 @@ And `stream-log.md`:
 | `nightq block <n> <reason...>` | Mark item *n* as `BLOCKED` with a reason note |
 | `nightq log "<message>"` | Append a timestamped entry to the stream log |
 | `nightq watch [--stall <dur>] [--json]` | Stall detection (see below) |
+| `nightq stats [--json]` | State counts plus the oldest `TODO`/`DOING` stall candidates by last log activity; `--json` prints machine-readable JSON |
 
 Global flags `--queue <path>` and `--log <path>` can appear anywhere and override the default file locations, so one directory can host several queues.
 

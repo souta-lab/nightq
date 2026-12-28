@@ -145,6 +145,39 @@ export async function checkWatch(queuePath: string, logPath: string, stallMs: nu
   return { stalled: doingCount > 0 && ageMs > stallMs, doingCount, lastUpdate, ageMs };
 }
 
+export interface StallCandidate { number: number; title: string; state: State; lastActivity: Date | null; ageMs: number | null }
+export interface QueueStats { counts: Record<State, number>; total: number; oldestTodo: StallCandidate | null; oldestDoing: StallCandidate | null }
+
+export async function computeStats(queuePath: string, logPath: string, now = new Date()): Promise<QueueStats> {
+  const [doc, info] = await Promise.all([loadQueue(queuePath), stat(queuePath)]);
+  let logText = '';
+  try { logText = await readFile(logPath, 'utf8'); } catch (error) { if (!isMissing(error)) throw error; }
+  const activity = new Map<number, Date>();
+  for (const line of logText.split('\n')) {
+    const mention = /Item (\d+) /.exec(line);
+    if (!mention) continue;
+    const timestamp = parseLogTime(line, now);
+    // Same wrong-clock guard as checkWatch: a far-future timestamp must not mask a stall.
+    if (!timestamp || timestamp.getTime() > now.getTime() + 5 * 60_000) continue;
+    const n = Number(mention[1]);
+    const previous = activity.get(n);
+    if (!previous || timestamp > previous) activity.set(n, timestamp);
+  }
+  const counts: Record<State, number> = { TODO: 0, DOING: 0, DONE: 0, BLOCKED: 0 };
+  for (const item of doc.items) counts[item.state]++;
+  const candidate = (state: State): StallCandidate | null => {
+    let best: StallCandidate | null = null;
+    for (const item of doc.items) {
+      if (item.state !== state) continue;
+      const lastActivity = activity.get(item.number) ?? info.mtime;
+      const current: StallCandidate = { number: item.number, title: item.title, state: item.state, lastActivity, ageMs: Math.max(0, now.getTime() - lastActivity.getTime()) };
+      if (!best || lastActivity < best.lastActivity! || (lastActivity.getTime() === best.lastActivity!.getTime() && item.number < best.number)) best = current;
+    }
+    return best;
+  };
+  return { counts, total: doc.items.length, oldestTodo: candidate('TODO'), oldestDoing: candidate('DOING') };
+}
+
 export const HELP = `Usage: nightq [--queue <path>] [--log <path>] <command>
 Commands:
   init                          Create missing queue and log files
@@ -156,6 +189,7 @@ Commands:
   block <n> <reason...>          Block an item with a reason
   log <message...>              Append a stream log entry
   watch [--stall <dur>] [--json]  Check for stalled work (default 20m); --json prints machine-readable JSON
+  stats [--json]                State counts and oldest TODO/DOING stall candidates; --json prints machine-readable JSON
   help, --help                  Show help
 Global flags --queue and --log may appear anywhere (defaults: QUEUE.md, stream-log.md).
 Durations: 20m, 90s, 1h, or seconds such as 45.`;
@@ -212,6 +246,31 @@ export async function runCli(argv: string[], print: (text: string) => void = con
       print(`${result.stalled ? 'STALLED' : 'OK'}: ${result.doingCount} item(s) in DOING, no update for ${age}`);
     }
     return result.stalled ? 1 : 0;
+  }
+  if (command === 'stats') {
+    let json = false;
+    const jsonIndex = args.indexOf('--json');
+    if (jsonIndex >= 0) { json = true; args.splice(jsonIndex, 1); }
+    if (args.length) throw new Error('Unexpected stats arguments');
+    const stats = await computeStats(queue, log);
+    const candidateJson = (c: StallCandidate | null) => c === null ? null : {
+      number: c.number, title: c.title, state: c.state,
+      lastActivity: c.lastActivity === null ? null : c.lastActivity.toISOString(),
+      ageMs: c.ageMs,
+      ageMinutes: c.ageMs === null ? null : Math.floor(c.ageMs / 60_000),
+    };
+    if (json) {
+      print(JSON.stringify({ counts: stats.counts, total: stats.total, oldestTodo: candidateJson(stats.oldestTodo), oldestDoing: candidateJson(stats.oldestDoing), checkedAt: new Date().toISOString(), queue, log }));
+    } else {
+      const describe = (label: string, c: StallCandidate | null) => c === null
+        ? `Oldest ${label}: none`
+        : `Oldest ${label}: #${c.number} ${c.title} (last activity ${c.ageMs === null ? 'unknown' : `${Math.floor(c.ageMs / 60_000)}m ago`})`;
+      print(`Total: ${stats.total} item(s)`);
+      print(`TODO: ${stats.counts.TODO}, DOING: ${stats.counts.DOING}, DONE: ${stats.counts.DONE}, BLOCKED: ${stats.counts.BLOCKED}`);
+      print(describe('TODO', stats.oldestTodo));
+      print(describe('DOING', stats.oldestDoing));
+    }
+    return 0;
   }
   if (!['add', 'list', 'search', 'claim', 'done', 'block'].includes(command)) throw new Error(`Unknown command: ${command}`);
   const note = command === 'add' || command === 'done' ? option('--note') : undefined;
