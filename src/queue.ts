@@ -142,7 +142,7 @@ export const HELP = `Usage: nightq [--queue <path>] [--log <path>] <command>
 Commands:
   init                          Create missing queue and log files
   add "<title>" [--note <text>]   Add a TODO item
-  list                          List items and state counts
+  list [--json]                 List items and state counts; --json prints machine-readable JSON
   claim <n>                     Set an item to DOING
   done <n> [--note <text>]        Complete an item
   block <n> <reason...>          Block an item with a reason
@@ -211,10 +211,21 @@ export async function runCli(argv: string[], print: (text: string) => void = con
   try { doc = await loadQueue(queue); }
   catch (error) { if (command === 'add' && isMissing(error)) doc = parseQueue(QUEUE_TEMPLATE); else throw error; }
   if (command === 'list') {
-    if (args.length) throw new Error('list takes no arguments');
-    for (const item of doc.items) print(`${item.number}. [${item.state}${item.stateSuffix}] ${item.title}`);
+    let json = false;
+    const jsonIndex = args.indexOf('--json');
+    if (jsonIndex >= 0) { json = true; args.splice(jsonIndex, 1); }
+    if (args.length) throw new Error('Unexpected list arguments');
     const count = (state: State) => doc.items.filter(item => item.state === state).length;
-    print(`— ${count('TODO')} todo, ${count('DOING')} doing, ${count('DONE')} done, ${count('BLOCKED')} blocked`);
+    if (json) {
+      print(JSON.stringify({
+        items: doc.items.map(item => ({ number: item.number, state: item.state, stateSuffix: item.stateSuffix, title: item.title, notes: item.notes })),
+        counts: { TODO: count('TODO'), DOING: count('DOING'), DONE: count('DONE'), BLOCKED: count('BLOCKED') },
+        queue,
+      }));
+    } else {
+      for (const item of doc.items) print(`${item.number}. [${item.state}${item.stateSuffix}] ${item.title}`);
+      print(`— ${count('TODO')} todo, ${count('DOING')} doing, ${count('DONE')} done, ${count('BLOCKED')} blocked`);
+    }
     return 0;
   }
   let item: QueueItem;
