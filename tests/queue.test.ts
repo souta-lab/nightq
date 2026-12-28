@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addItem, appendLog, checkWatch, computeStats, loadQueue, parseDuration, parseLogTime, parseQueue, QUEUE_TEMPLATE, renderQueue, runCli, saveQueue, setState } from '../src/queue.ts';
+import { addItem, appendLog, checkWatch, computeStats, loadQueue, parseDuration, parseLogTime, parseQueue, QUEUE_TEMPLATE, renderQueue, runCli, reopenItem, saveQueue, setState } from '../src/queue.ts';
 
 let dir: string, queue: string, log: string;
 beforeEach(async () => {
@@ -298,4 +298,42 @@ test('library save/load retains notes', async () => {
   addItem(doc, 'Work', 'A note');
   await saveQueue(queue, doc);
   expect((await loadQueue(queue)).items[0]?.notes).toEqual(['A note']);
+});
+
+describe('reopen', () => {
+  test('reopen DONE returns to TODO with optional note and logs', async () => {
+    await cli('add', 'Ship release');
+    await cli('done', '1');
+    await cli('reopen', '1', '--note', 'Regression found');
+    const item = (await loadQueue(queue)).items[0]!;
+    expect(item.state).toBe('TODO');
+    expect(item.notes).toEqual(['Regression found']);
+    expect(await readFile(log, 'utf8')).toContain('Item 1 reopened: Ship release');
+  });
+  test('reopen BLOCKED clears the BLOCKED reason but keeps other notes', async () => {
+    await cli('add', 'Deploy', '--note', 'Keep this');
+    await cli('block', '1', 'Waiting for access');
+    await cli('reopen', '1');
+    const item = (await loadQueue(queue)).items[0]!;
+    expect(item.state).toBe('TODO');
+    expect(item.notes).toEqual(['Keep this']);
+  });
+  test('reopen rejects TODO and DOING items', async () => {
+    await cli('add', 'Fresh');
+    await expect(cli('reopen', '1')).rejects.toThrow('Item 1 is TODO and cannot be reopened');
+    await cli('claim', '1');
+    await expect(cli('reopen', '1')).rejects.toThrow('Item 1 is DOING and cannot be reopened');
+  });
+  test('reopen --json prints machine-readable result', async () => {
+    await cli('add', 'Json task');
+    await cli('done', '1');
+    const out: string[] = [];
+    const code = await runCli(['--queue', queue, 'reopen', '1', '--json', '--log', log], (t) => out.push(t));
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!)).toMatchObject({ number: 1, state: 'TODO', title: 'Json task' });
+  });
+  test('reopenItem rejects out-of-range numbers', () => {
+    const doc = parseQueue('1. [DONE] Finished\n');
+    expect(() => reopenItem(doc, 2)).toThrow('Item 2 is out of range');
+  });
 });
