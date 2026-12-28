@@ -113,7 +113,7 @@ And `stream-log.md`:
 | --- | --- |
 | `nightq init` | Create `QUEUE.md` and `stream-log.md` if missing (never overwrites) |
 | `nightq add "<title>" [--note <text>]` | Append a `TODO` item |
-| `nightq list` | Print all items and a state summary |
+| `nightq list [--json]` | Print all items and a state summary; `--json` prints machine-readable JSON |
 | `nightq claim <n>` | Mark item *n* as `DOING` |
 | `nightq done <n> [--note <text>]` | Mark item *n* as `DONE`, optionally adding a note |
 | `nightq block <n> <reason...>` | Mark item *n* as `BLOCKED` with a reason note |

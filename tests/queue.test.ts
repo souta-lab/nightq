@@ -111,6 +111,27 @@ describe('watch', () => {
     await appendLog(log, 'Progress', new Date());
     await expect(cliCapture('watch', '--json', 'bogus')).rejects.toThrow('Unexpected watch arguments');
   });
+  test('list --json prints items and state counts as machine-readable JSON', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] One\n   - Note A\n2. [DOING] Two\n3. [DONE] Three\n4. [BLOCKED] Four\n');
+    const { code, out } = await cliCapture('list', '--json');
+    expect(code).toBe(0);
+    expect(out).toHaveLength(1);
+    const parsed = JSON.parse(out[0]!);
+    expect(parsed).toMatchObject({ counts: { TODO: 1, DOING: 1, DONE: 1, BLOCKED: 1 }, queue });
+    expect(parsed.items).toHaveLength(4);
+    expect(parsed.items[0]).toEqual({ number: 1, state: 'TODO', stateSuffix: '', title: 'One', notes: ['Note A'] });
+    expect(parsed.items[3]).toMatchObject({ number: 4, state: 'BLOCKED', title: 'Four' });
+  });
+  test('list rejects unknown extra arguments alongside --json', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] Work\n');
+    await expect(cliCapture('list', '--json', 'bogus')).rejects.toThrow('Unexpected list arguments');
+  });
+  test('list without --json keeps the human-readable output unchanged', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] One\n2. [DOING] Two\n');
+    const { code, out } = await cliCapture('list');
+    expect(code).toBe(0);
+    expect(out).toEqual(['1. [TODO] One', '2. [DOING] Two', '— 1 todo, 1 doing, 0 done, 0 blocked']);
+  });
 });
 
 test('round trip preserves prose, blank lines, and literal numbers', () => {
