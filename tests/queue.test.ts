@@ -78,6 +78,39 @@ describe('watch', () => {
     expect(result.ageMs).toBe(60 * 60_000);
   });
   test('missing files fail', async () => { await expect(checkWatch(queue, log, 100, now)).rejects.toThrow(); });
+  async function cliCapture(...args: string[]) {
+    const out: string[] = [];
+    const code = await runCli(['--queue', queue, ...args, '--log', log], text => out.push(text));
+    return { code, out };
+  }
+  test('watch --json prints machine-readable stall result and keeps exit code', async () => {
+    await writeFile(queue, '# Queue\n\n1. [DOING] Work\n');
+    await appendLog(log, 'Progress', new Date(Date.now() - 40 * 60_000));
+    const old = new Date(Date.now() - 60 * 60_000);
+    await utimes(queue, old, old);
+    const { code, out } = await cliCapture('watch', '--stall', '20m', '--json');
+    expect(code).toBe(1);
+    expect(out).toHaveLength(1);
+    const parsed = JSON.parse(out[0]!);
+    expect(parsed).toMatchObject({ stalled: true, status: 'STALLED', doingCount: 1, stallThresholdMs: 1_200_000, queue, log });
+    expect(parsed.ageMs).toBeGreaterThan(20 * 60_000);
+    expect(typeof parsed.ageMinutes).toBe('number');
+    expect(typeof parsed.lastUpdate).toBe('string');
+    expect(Number.isNaN(Date.parse(parsed.lastUpdate))).toBe(false);
+    expect(typeof parsed.checkedAt).toBe('string');
+  });
+  test('watch --json reports OK with exit 0 when nothing is DOING', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] Work\n');
+    await appendLog(log, 'Progress', new Date());
+    const { code, out } = await cliCapture('watch', '--json');
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!)).toMatchObject({ stalled: false, status: 'OK', doingCount: 0 });
+  });
+  test('watch rejects unknown extra arguments alongside --json', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] Work\n');
+    await appendLog(log, 'Progress', new Date());
+    await expect(cliCapture('watch', '--json', 'bogus')).rejects.toThrow('Unexpected watch arguments');
+  });
 });
 
 test('round trip preserves prose, blank lines, and literal numbers', () => {
