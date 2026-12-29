@@ -159,7 +159,24 @@ export async function checkWatch(queuePath: string, logPath: string, stallMs: nu
 }
 
 export interface StallCandidate { number: number; title: string; state: State; lastActivity: Date | null; ageMs: number | null }
-export interface QueueStats { counts: Record<State, number>; total: number; oldestTodo: StallCandidate | null; oldestDoing: StallCandidate | null }
+export interface LogActivity { entries: number; byVerb: { added: number; claimed: number; done: number; blocked: number; reopened: number; other: number }; lastEntry: { time: string; message: string } | null }
+export interface QueueStats { counts: Record<State, number>; total: number; oldestTodo: StallCandidate | null; oldestDoing: StallCandidate | null; logActivity: LogActivity }
+
+export function parseLogActivity(logText: string): LogActivity {
+  const byVerb: LogActivity['byVerb'] = { added: 0, claimed: 0, done: 0, blocked: 0, reopened: 0, other: 0 };
+  let entries = 0;
+  let lastEntry: LogActivity['lastEntry'] = null;
+  for (const line of logText.split('\n')) {
+    const entry = /^- \[(\d{2}:\d{2})\] (.*)$/.exec(line);
+    if (!entry) continue;
+    entries++;
+    lastEntry = { time: entry[1]!, message: entry[2]! };
+    const verb = /^Item \d+ (added|claimed|done|blocked|reopened):/.exec(entry[2]!);
+    if (verb) byVerb[verb[1] as keyof typeof byVerb]++;
+    else byVerb.other++;
+  }
+  return { entries, byVerb, lastEntry };
+}
 
 export async function computeStats(queuePath: string, logPath: string, now = new Date()): Promise<QueueStats> {
   const [doc, info] = await Promise.all([loadQueue(queuePath), stat(queuePath)]);
@@ -188,7 +205,7 @@ export async function computeStats(queuePath: string, logPath: string, now = new
     }
     return best;
   };
-  return { counts, total: doc.items.length, oldestTodo: candidate('TODO'), oldestDoing: candidate('DOING') };
+  return { counts, total: doc.items.length, oldestTodo: candidate('TODO'), oldestDoing: candidate('DOING'), logActivity: parseLogActivity(logText) };
 }
 
 export const HELP = `Usage: nightq [--queue <path>] [--log <path>] <command>
@@ -203,7 +220,7 @@ Commands:
   block <n> <reason...>          Block an item with a reason
   log <message...>              Append a stream log entry
   watch [--stall <dur>] [--json]  Check for stalled work (default 20m); --json prints machine-readable JSON
-  stats [--json]                State counts and oldest TODO/DOING stall candidates; --json prints machine-readable JSON
+  stats [--json]                State counts, oldest TODO/DOING stall candidates, and stream-log activity; --json prints machine-readable JSON
   help, --help                  Show help
 Global flags --queue and --log may appear anywhere (defaults: QUEUE.md, stream-log.md).
 Durations: 20m, 90s, 1h, or seconds such as 45.`;
@@ -274,15 +291,18 @@ export async function runCli(argv: string[], print: (text: string) => void = con
       ageMinutes: c.ageMs === null ? null : Math.floor(c.ageMs / 60_000),
     };
     if (json) {
-      print(JSON.stringify({ counts: stats.counts, total: stats.total, oldestTodo: candidateJson(stats.oldestTodo), oldestDoing: candidateJson(stats.oldestDoing), checkedAt: new Date().toISOString(), queue, log }));
+      print(JSON.stringify({ counts: stats.counts, total: stats.total, oldestTodo: candidateJson(stats.oldestTodo), oldestDoing: candidateJson(stats.oldestDoing), logActivity: stats.logActivity, checkedAt: new Date().toISOString(), queue, log }));
     } else {
       const describe = (label: string, c: StallCandidate | null) => c === null
         ? `Oldest ${label}: none`
         : `Oldest ${label}: #${c.number} ${c.title} (last activity ${c.ageMs === null ? 'unknown' : `${Math.floor(c.ageMs / 60_000)}m ago`})`;
+      const v = stats.logActivity.byVerb;
       print(`Total: ${stats.total} item(s)`);
       print(`TODO: ${stats.counts.TODO}, DOING: ${stats.counts.DOING}, DONE: ${stats.counts.DONE}, BLOCKED: ${stats.counts.BLOCKED}`);
       print(describe('TODO', stats.oldestTodo));
       print(describe('DOING', stats.oldestDoing));
+      print(`Log: ${stats.logActivity.entries} entries (added ${v.added}, claimed ${v.claimed}, done ${v.done}, blocked ${v.blocked}, reopened ${v.reopened}, other ${v.other})`);
+      print(stats.logActivity.lastEntry === null ? 'Last log entry: none' : `Last log entry: [${stats.logActivity.lastEntry.time}] ${stats.logActivity.lastEntry.message}`);
     }
     return 0;
   }

@@ -223,6 +223,26 @@ describe('stats', () => {
     expect(out[2]).toContain('Oldest TODO: #1 Old todo');
     expect(out[3]).toContain('Oldest DOING: #3 Stuck work');
   });
+  test('stats aggregates stream-log activity by verb with the last entry', async () => {
+    await fixture();
+    await appendLog(log, 'Queue initialized', new Date(now.getTime() - 5 * 60_000));
+    const stats = await computeStats(queue, log, now);
+    expect(stats.logActivity.entries).toBe(4);
+    expect(stats.logActivity.byVerb).toEqual({ added: 2, claimed: 1, done: 0, blocked: 0, reopened: 0, other: 1 });
+    expect(stats.logActivity.lastEntry?.message).toBe('Queue initialized');
+    const { code, out } = await cliCapture('stats', '--json');
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!).logActivity.entries).toBe(4);
+    const human = await cliCapture('stats');
+    expect(human.out[4]).toBe('Log: 4 entries (added 2, claimed 1, done 0, blocked 0, reopened 0, other 1)');
+    expect(human.out[5]).toContain('Last log entry: [');
+    expect(human.out[5]).toContain('Queue initialized');
+  });
+  test('stats log activity is empty when the log file is missing', async () => {
+    await writeFile(queue, '# Queue\n\n1. [DOING] Work\n');
+    const stats = await computeStats(queue, log, now);
+    expect(stats.logActivity).toEqual({ entries: 0, byVerb: { added: 0, claimed: 0, done: 0, blocked: 0, reopened: 0, other: 0 }, lastEntry: null });
+  });
   test('stats rejects unknown extra arguments alongside --json', async () => {
     await fixture();
     await expect(cliCapture('stats', '--json', 'bogus')).rejects.toThrow('Unexpected stats arguments');
