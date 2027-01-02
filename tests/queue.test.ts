@@ -132,6 +132,32 @@ describe('watch', () => {
     expect(code).toBe(0);
     expect(out).toEqual(['1. [TODO] One', '2. [DOING] Two', '— 1 todo, 1 doing, 0 done, 0 blocked']);
   });
+  test('list --state filters items in human output', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] One\n2. [DOING] Two\n3. [DOING] Three\n4. [DONE] Four\n');
+    const { code, out } = await cliCapture('list', '--state', 'DOING');
+    expect(code).toBe(0);
+    expect(out).toEqual(['2. [DOING] Two', '3. [DOING] Three', '— 2 item(s) in DOING']);
+  });
+  test('list --state with --json filters items, keeps queue-wide counts, and reports the filter', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] One\n   - Note A\n2. [DOING] Two\n3. [DONE] Three\n4. [BLOCKED] Four\n');
+    const { code, out } = await cliCapture('list', '--state', 'TODO', '--json');
+    expect(code).toBe(0);
+    expect(out).toHaveLength(1);
+    const parsed = JSON.parse(out[0]!);
+    expect(parsed).toMatchObject({ counts: { TODO: 1, DOING: 1, DONE: 1, BLOCKED: 1 }, state: 'TODO', queue });
+    expect(parsed.items).toEqual([{ number: 1, state: 'TODO', stateSuffix: '', title: 'One', notes: ['Note A'] }]);
+  });
+  test('list --json without --state reports state as null', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] One\n');
+    const { code, out } = await cliCapture('list', '--json');
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!)).toMatchObject({ state: null });
+  });
+  test('list rejects an invalid state and unknown extra arguments alongside --state', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] Work\n');
+    await expect(cliCapture('list', '--state', 'BOGUS')).rejects.toThrow('Invalid state: BOGUS');
+    await expect(cliCapture('list', '--state', 'TODO', 'bogus')).rejects.toThrow('Unexpected list arguments');
+  });
   test('search matches titles and notes case-insensitively', async () => {
     await writeFile(queue, '# Queue\n\n1. [TODO] Fix Login Bug\n   - unrelated note\n2. [DOING] Other work\n   - mentions LOGIN here\n3. [DONE] Nothing relevant\n');
     const { code, out } = await cliCapture('search', 'login');
