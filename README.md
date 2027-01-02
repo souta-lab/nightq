@@ -166,7 +166,7 @@ N. [STATE] title
 
 ## 🧩 Design
 
-- **Zero dependencies.** Only Bun/Node built-ins. `bun test` runs the full suite (23 tests).
+- **Zero dependencies.** Only Bun/Node built-ins. `bun test` runs the full suite (46 tests).
 - **Files over processes.** All state is in the two markdown files; every command is a short-lived process that reads, mutates, and writes.
 - **Library first.** `src/queue.ts` holds the parsing, state transitions and stall logic; `src/cli.ts` is a thin entry point, so the behavior is unit-testable without spawning the CLI.
 
@@ -181,7 +181,13 @@ bun run src/cli.ts --help
 
 ### Unreleased
 
-- **`stats` now summarizes the stream log.** Alongside state counts and stall candidates, `nightq stats` reports the log's total entry count, per-verb counts (added / claimed / done / blocked / reopened / other), and the last entry, in both the human output and `--json` (`logActivity`).
+### v0.3.0: search, stats, reopen, and `--json` everywhere
+
+- **New `search` subcommand.** `nightq search <query...> [--state <state>] [--json]` searches item titles and notes (case-insensitive), with an optional state filter and machine-readable output (#5).
+- **New `stats` subcommand.** `nightq stats [--json]` reports state counts plus the oldest `TODO`/`DOING` stall candidates by last log activity (#6).
+- **`stats` now summarizes the stream log.** Alongside state counts and stall candidates, `nightq stats` reports the log's total entry count, per-verb counts (added / claimed / done / blocked / reopened / other), and the last entry, in both the human output and `--json` (`logActivity`) (#8).
+- **New `reopen` subcommand.** `nightq reopen <n> [--note <text>] [--json]` returns a `DONE` or `BLOCKED` item to `TODO`, clearing the `BLOCKED:` reason note (#7).
+- **Machine-readable `--json` for `list` and `watch`.** `nightq list --json` (#4) and `nightq watch --json` (#3) print a single JSON object on stdout for consumers that need structured data; exit codes are unchanged.
 
 ### v0.2.0: dogfooded on a real night queue
 
