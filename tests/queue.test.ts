@@ -132,6 +132,32 @@ describe('watch', () => {
     expect(code).toBe(0);
     expect(out).toEqual(['1. [TODO] One', '2. [DOING] Two', '— 1 todo, 1 doing, 0 done, 0 blocked']);
   });
+  test('list --state filters items in human output', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] One\n2. [DOING] Two\n3. [DOING] Three\n4. [DONE] Four\n');
+    const { code, out } = await cliCapture('list', '--state', 'DOING');
+    expect(code).toBe(0);
+    expect(out).toEqual(['2. [DOING] Two', '3. [DOING] Three', '— 2 item(s) in DOING']);
+  });
+  test('list --state with --json filters items, keeps queue-wide counts, and reports the filter', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] One\n   - Note A\n2. [DOING] Two\n3. [DONE] Three\n4. [BLOCKED] Four\n');
+    const { code, out } = await cliCapture('list', '--state', 'TODO', '--json');
+    expect(code).toBe(0);
+    expect(out).toHaveLength(1);
+    const parsed = JSON.parse(out[0]!);
+    expect(parsed).toMatchObject({ counts: { TODO: 1, DOING: 1, DONE: 1, BLOCKED: 1 }, state: 'TODO', queue });
+    expect(parsed.items).toEqual([{ number: 1, state: 'TODO', stateSuffix: '', title: 'One', notes: ['Note A'] }]);
+  });
+  test('list --json without --state reports state as null', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] One\n');
+    const { code, out } = await cliCapture('list', '--json');
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!)).toMatchObject({ state: null });
+  });
+  test('list rejects an invalid state and unknown extra arguments alongside --state', async () => {
+    await writeFile(queue, '# Queue\n\n1. [TODO] Work\n');
+    await expect(cliCapture('list', '--state', 'BOGUS')).rejects.toThrow('Invalid state: BOGUS');
+    await expect(cliCapture('list', '--state', 'TODO', 'bogus')).rejects.toThrow('Unexpected list arguments');
+  });
   test('search matches titles and notes case-insensitively', async () => {
     await writeFile(queue, '# Queue\n\n1. [TODO] Fix Login Bug\n   - unrelated note\n2. [DOING] Other work\n   - mentions LOGIN here\n3. [DONE] Nothing relevant\n');
     const { code, out } = await cliCapture('search', 'login');
@@ -384,5 +410,49 @@ describe('add --json', () => {
   });
   test('add --json rejects extra arguments', async () => {
     await expect(cliCapture('add', 'One', 'Two', '--json')).rejects.toThrow('Usage: add "<title>" [--note <text>] [--json]');
+  });
+});
+
+describe('claim/done/block --json', () => {
+  async function cliCapture(...args: string[]) {
+    const out: string[] = [];
+    const code = await runCli(['--queue', queue, ...args, '--log', log], text => out.push(text));
+    return { code, out };
+  }
+  test('claim --json prints the reopen-shaped result and persists DOING', async () => {
+    await cli('add', 'Json claim');
+    const { code, out } = await cliCapture('claim', '1', '--json');
+    expect(code).toBe(0);
+    expect(out).toHaveLength(1);
+    expect(JSON.parse(out[0]!)).toEqual({ number: 1, state: 'DOING', title: 'Json claim', notes: [], queue });
+    expect((await loadQueue(queue)).items[0]?.state).toBe('DOING');
+    expect(await readFile(log, 'utf8')).toContain('Item 1 claimed: Json claim');
+  });
+  test('done --json prints the result including the --note', async () => {
+    await cli('add', 'Json done');
+    await cli('claim', '1');
+    const { code, out } = await cliCapture('done', '1', '--note', 'Released', '--json');
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!)).toEqual({ number: 1, state: 'DONE', title: 'Json done', notes: ['Released'], queue });
+  });
+  test('block --json prints the result with the BLOCKED reason note, wherever the flag appears', async () => {
+    await cli('add', 'Json block');
+    const { code, out } = await cliCapture('block', '1', 'Waiting', 'for access', '--json');
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!)).toEqual({ number: 1, state: 'BLOCKED', title: 'Json block', notes: ['BLOCKED: Waiting for access'], queue });
+    expect(await readFile(log, 'utf8')).toContain('Item 1 blocked: Json block — Waiting for access');
+    await cli('add', 'Json block two');
+    const second = await cliCapture('block', '2', '--json', 'Flag first');
+    expect(JSON.parse(second.out[0]!)).toMatchObject({ number: 2, state: 'BLOCKED', notes: ['BLOCKED: Flag first'] });
+  });
+  test('claim without --json keeps the human-readable output', async () => {
+    await cli('add', 'Human claim');
+    const { code, out } = await cliCapture('claim', '1');
+    expect(code).toBe(0);
+    expect(out).toEqual(['Item 1 claimed: Human claim']);
+  });
+  test('claim --json rejects unknown extra arguments', async () => {
+    await cli('add', 'Strict claim');
+    await expect(cliCapture('claim', '1', '--json', 'bogus')).rejects.toThrow('Unexpected claim arguments');
   });
 });

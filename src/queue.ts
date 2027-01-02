@@ -212,12 +212,12 @@ export const HELP = `Usage: nightq [--queue <path>] [--log <path>] <command>
 Commands:
   init                          Create missing queue and log files
   add "<title>" [--note <text>] [--json]  Add a TODO item; --json prints machine-readable JSON
-  list [--json]                 List items and state counts; --json prints machine-readable JSON
+  list [--state <state>] [--json]  List items and state counts; --state filters by TODO/DOING/DONE/BLOCKED; --json prints machine-readable JSON
   search <query...> [--state <state>] [--json]  Search titles and notes (case-insensitive); --state filters by TODO/DOING/DONE/BLOCKED
-  claim <n>                     Set an item to DOING
-  done <n> [--note <text>]        Complete an item
+  claim <n> [--json]            Set an item to DOING; --json prints machine-readable JSON
+  done <n> [--note <text>] [--json]  Complete an item; --json prints machine-readable JSON
   reopen <n> [--note <text>] [--json]  Reopen a DONE or BLOCKED item back to TODO (clears the BLOCKED reason); --json prints machine-readable JSON
-  block <n> <reason...>          Block an item with a reason
+  block <n> <reason...> [--json]  Block an item with a reason; --json prints machine-readable JSON
   log <message...>              Append a stream log entry
   watch [--stall <dur>] [--json]  Check for stalled work (default 20m); --json prints machine-readable JSON
   stats [--json]                State counts, oldest TODO/DOING stall candidates, and stream-log activity; --json prints machine-readable JSON
@@ -312,20 +312,29 @@ export async function runCli(argv: string[], print: (text: string) => void = con
   try { doc = await loadQueue(queue); }
   catch (error) { if (command === 'add' && isMissing(error)) doc = parseQueue(QUEUE_TEMPLATE); else throw error; }
   if (command === 'list') {
+    const stateRaw = option('--state');
+    let state: State | undefined;
+    if (stateRaw !== undefined) {
+      if (!['TODO', 'DOING', 'DONE', 'BLOCKED'].includes(stateRaw)) throw new Error(`Invalid state: ${stateRaw}`);
+      state = stateRaw as State;
+    }
     let json = false;
     const jsonIndex = args.indexOf('--json');
     if (jsonIndex >= 0) { json = true; args.splice(jsonIndex, 1); }
     if (args.length) throw new Error('Unexpected list arguments');
-    const count = (state: State) => doc.items.filter(item => item.state === state).length;
+    const count = (s: State) => doc.items.filter(item => item.state === s).length;
+    const visible = state === undefined ? doc.items : doc.items.filter(item => item.state === state);
     if (json) {
       print(JSON.stringify({
-        items: doc.items.map(item => ({ number: item.number, state: item.state, stateSuffix: item.stateSuffix, title: item.title, notes: item.notes })),
+        items: visible.map(item => ({ number: item.number, state: item.state, stateSuffix: item.stateSuffix, title: item.title, notes: item.notes })),
         counts: { TODO: count('TODO'), DOING: count('DOING'), DONE: count('DONE'), BLOCKED: count('BLOCKED') },
+        state: state ?? null,
         queue,
       }));
     } else {
-      for (const item of doc.items) print(`${item.number}. [${item.state}${item.stateSuffix}] ${item.title}`);
-      print(`— ${count('TODO')} todo, ${count('DOING')} doing, ${count('DONE')} done, ${count('BLOCKED')} blocked`);
+      for (const item of visible) print(`${item.number}. [${item.state}${item.stateSuffix}] ${item.title}`);
+      if (state === undefined) print(`— ${count('TODO')} todo, ${count('DOING')} doing, ${count('DONE')} done, ${count('BLOCKED')} blocked`);
+      else print(`— ${visible.length} item(s) in ${state}`);
     }
     return 0;
   }
@@ -374,6 +383,8 @@ export async function runCli(argv: string[], print: (text: string) => void = con
       else print(`Item ${item.number} reopened: ${item.title}`);
       return 0;
     }
+    const jsonIndex = args.indexOf('--json');
+    if (jsonIndex >= 0) { json = true; args.splice(jsonIndex, 1); }
     if (command !== 'block' && args.length) throw new Error(`Unexpected ${command} arguments`);
     item = setState(doc, Number(raw), command === 'claim' ? 'DOING' : command === 'done' ? 'DONE' : 'BLOCKED', command === 'block' ? args.join(' ') : note);
   }
