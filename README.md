@@ -181,6 +181,8 @@ bun run src/cli.ts --help
 
 ### Unreleased
 
+### v0.4.0: `--state` filtering and `--json` parity for item commands
+
 - **Machine-readable `--json` for `add`.** `nightq add "<title>" [--note <text>] [--json]` now prints the same single JSON object as the other item commands (`number`, `state`, `title`, `notes`, `queue`) instead of the human line, completing the `--json` parity set for every command that creates or changes an item. Human output is unchanged without the flag.
 - **Machine-readable `--json` for the state-changing commands.** `nightq claim <n> [--json]`, `nightq done <n> [--note <text>] [--json]`, and `nightq block <n> <reason...> [--json]` now print the same single JSON object as `reopen` (`number`, `state`, `title`, `notes`, `queue`) instead of the human line, so every command that changes an item's state can be consumed programmatically. Human output is unchanged without the flag.
 - **`list` gains a `--state` filter.** `nightq list [--state <state>] [--json]` now filters items by `TODO`/`DOING`/`DONE`/`BLOCKED`, at parity with `search --state`. The JSON output also carries the active filter in a `state` field (`null` when unfiltered); `counts` still describes the whole queue.
