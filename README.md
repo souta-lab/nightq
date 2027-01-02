@@ -113,7 +113,7 @@ And `stream-log.md`:
 | --- | --- |
 | `nightq init` | Create `QUEUE.md` and `stream-log.md` if missing (never overwrites) |
 | `nightq add "<title>" [--note <text>]` | Append a `TODO` item |
-| `nightq list [--json]` | Print all items and a state summary; `--json` prints machine-readable JSON |
+| `nightq list [--state <state>] [--json]` | Print items and a state summary; `--state` filters by state, `--json` prints machine-readable JSON |
 | `nightq search <query...> [--state <state>] [--json]` | Search item titles and notes (case-insensitive); `--state` filters by state, `--json` prints machine-readable JSON |
 | `nightq claim <n>` | Mark item *n* as `DOING` |
 | `nightq done <n> [--note <text>]` | Mark item *n* as `DONE`, optionally adding a note |
@@ -180,6 +180,8 @@ bun run src/cli.ts --help
 ## 📝 Changelog
 
 ### Unreleased
+
+- **`list` gains a `--state` filter.** `nightq list [--state <state>] [--json]` now filters items by `TODO`/`DOING`/`DONE`/`BLOCKED`, at parity with `search --state`. The JSON output also carries the active filter in a `state` field (`null` when unfiltered); `counts` still describes the whole queue.
 
 ### v0.3.0: search, stats, reopen, and `--json` everywhere
 
