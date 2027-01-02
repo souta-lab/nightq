@@ -112,7 +112,7 @@ And `stream-log.md`:
 | Command | Description |
 | --- | --- |
 | `nightq init` | Create `QUEUE.md` and `stream-log.md` if missing (never overwrites) |
-| `nightq add "<title>" [--note <text>]` | Append a `TODO` item |
+| `nightq add "<title>" [--note <text>] [--json]` | Append a `TODO` item; `--json` prints machine-readable JSON |
 | `nightq list [--json]` | Print all items and a state summary; `--json` prints machine-readable JSON |
 | `nightq search <query...> [--state <state>] [--json]` | Search item titles and notes (case-insensitive); `--state` filters by state, `--json` prints machine-readable JSON |
 | `nightq claim <n>` | Mark item *n* as `DOING` |
@@ -180,6 +180,8 @@ bun run src/cli.ts --help
 ## 📝 Changelog
 
 ### Unreleased
+
+- **Machine-readable `--json` for `add`.** `nightq add "<title>" [--note <text>] [--json]` now prints the same single JSON object as the other item commands (`number`, `state`, `title`, `notes`, `queue`) instead of the human line, completing the `--json` parity set for every command that creates or changes an item. Human output is unchanged without the flag.
 
 ### v0.3.0: search, stats, reopen, and `--json` everywhere
 
