@@ -214,10 +214,10 @@ Commands:
   add "<title>" [--note <text>]   Add a TODO item
   list [--json]                 List items and state counts; --json prints machine-readable JSON
   search <query...> [--state <state>] [--json]  Search titles and notes (case-insensitive); --state filters by TODO/DOING/DONE/BLOCKED
-  claim <n>                     Set an item to DOING
-  done <n> [--note <text>]        Complete an item
+  claim <n> [--json]            Set an item to DOING; --json prints machine-readable JSON
+  done <n> [--note <text>] [--json]  Complete an item; --json prints machine-readable JSON
   reopen <n> [--note <text>] [--json]  Reopen a DONE or BLOCKED item back to TODO (clears the BLOCKED reason); --json prints machine-readable JSON
-  block <n> <reason...>          Block an item with a reason
+  block <n> <reason...> [--json]  Block an item with a reason; --json prints machine-readable JSON
   log <message...>              Append a stream log entry
   watch [--stall <dur>] [--json]  Check for stalled work (default 20m); --json prints machine-readable JSON
   stats [--json]                State counts, oldest TODO/DOING stall candidates, and stream-log activity; --json prints machine-readable JSON
@@ -352,6 +352,7 @@ export async function runCli(argv: string[], print: (text: string) => void = con
     return 0;
   }
   let item: QueueItem;
+  let json = false;
   if (command === 'add') {
     if (args.length !== 1) throw new Error('Usage: add "<title>" [--note <text>]');
     item = addItem(doc, args[0]!, note);
@@ -371,6 +372,8 @@ export async function runCli(argv: string[], print: (text: string) => void = con
       else print(`Item ${item.number} reopened: ${item.title}`);
       return 0;
     }
+    const jsonIndex = args.indexOf('--json');
+    if (jsonIndex >= 0) { json = true; args.splice(jsonIndex, 1); }
     if (command !== 'block' && args.length) throw new Error(`Unexpected ${command} arguments`);
     item = setState(doc, Number(raw), command === 'claim' ? 'DOING' : command === 'done' ? 'DONE' : 'BLOCKED', command === 'block' ? args.join(' ') : note);
   }
@@ -378,6 +381,7 @@ export async function runCli(argv: string[], print: (text: string) => void = con
   const verb = command === 'add' ? 'added' : command === 'claim' ? 'claimed' : command === 'done' ? 'done' : 'blocked';
   const logTitle = item.title.length > 120 ? `${item.title.slice(0, 120)}…` : item.title;
   await appendLog(log, `Item ${item.number} ${verb}: ${logTitle}${command === 'block' ? ` — ${args.join(' ')}` : ''}`);
-  print(command === 'add' ? `Added #${item.number}: ${item.title}` : `Item ${item.number} ${verb}: ${item.title}`);
+  if (json) print(JSON.stringify({ number: item.number, state: item.state, title: item.title, notes: item.notes, queue }));
+  else print(command === 'add' ? `Added #${item.number}: ${item.title}` : `Item ${item.number} ${verb}: ${item.title}`);
   return 0;
 }

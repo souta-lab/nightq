@@ -115,10 +115,10 @@ And `stream-log.md`:
 | `nightq add "<title>" [--note <text>]` | Append a `TODO` item |
 | `nightq list [--json]` | Print all items and a state summary; `--json` prints machine-readable JSON |
 | `nightq search <query...> [--state <state>] [--json]` | Search item titles and notes (case-insensitive); `--state` filters by state, `--json` prints machine-readable JSON |
-| `nightq claim <n>` | Mark item *n* as `DOING` |
-| `nightq done <n> [--note <text>]` | Mark item *n* as `DONE`, optionally adding a note |
+| `nightq claim <n> [--json]` | Mark item *n* as `DOING`; `--json` prints machine-readable JSON |
+| `nightq done <n> [--note <text>] [--json]` | Mark item *n* as `DONE`, optionally adding a note; `--json` prints machine-readable JSON |
 | `nightq reopen <n> [--note <text>] [--json]` | Reopen a `DONE` or `BLOCKED` item back to `TODO` (clears the `BLOCKED:` reason note) |
-| `nightq block <n> <reason...>` | Mark item *n* as `BLOCKED` with a reason note |
+| `nightq block <n> <reason...> [--json]` | Mark item *n* as `BLOCKED` with a reason note; `--json` prints machine-readable JSON |
 | `nightq log "<message>"` | Append a timestamped entry to the stream log |
 | `nightq watch [--stall <dur>] [--json]` | Stall detection (see below) |
 | `nightq stats [--json]` | State counts plus the oldest `TODO`/`DOING` stall candidates by last log activity, and a stream-log activity summary (total entries, per-verb counts, last entry); `--json` prints machine-readable JSON |
@@ -180,6 +180,8 @@ bun run src/cli.ts --help
 ## 📝 Changelog
 
 ### Unreleased
+
+- **Machine-readable `--json` for the state-changing commands.** `nightq claim <n> [--json]`, `nightq done <n> [--note <text>] [--json]`, and `nightq block <n> <reason...> [--json]` now print the same single JSON object as `reopen` (`number`, `state`, `title`, `notes`, `queue`) instead of the human line, so every command that changes an item's state can be consumed programmatically. Human output is unchanged without the flag.
 
 ### v0.3.0: search, stats, reopen, and `--json` everywhere
 
