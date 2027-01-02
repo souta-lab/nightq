@@ -211,7 +211,7 @@ export async function computeStats(queuePath: string, logPath: string, now = new
 export const HELP = `Usage: nightq [--queue <path>] [--log <path>] <command>
 Commands:
   init                          Create missing queue and log files
-  add "<title>" [--note <text>]   Add a TODO item
+  add "<title>" [--note <text>] [--json]  Add a TODO item; --json prints machine-readable JSON
   list [--state <state>] [--json]  List items and state counts; --state filters by TODO/DOING/DONE/BLOCKED; --json prints machine-readable JSON
   search <query...> [--state <state>] [--json]  Search titles and notes (case-insensitive); --state filters by TODO/DOING/DONE/BLOCKED
   claim <n> [--json]            Set an item to DOING; --json prints machine-readable JSON
@@ -363,7 +363,9 @@ export async function runCli(argv: string[], print: (text: string) => void = con
   let item: QueueItem;
   let json = false;
   if (command === 'add') {
-    if (args.length !== 1) throw new Error('Usage: add "<title>" [--note <text>]');
+    const jsonIndex = args.indexOf('--json');
+    if (jsonIndex >= 0) { json = true; args.splice(jsonIndex, 1); }
+    if (args.length !== 1) throw new Error('Usage: add "<title>" [--note <text>] [--json]');
     item = addItem(doc, args[0]!, note);
   } else {
     const raw = args.shift() ?? '';

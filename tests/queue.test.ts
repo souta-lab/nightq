@@ -384,6 +384,35 @@ describe('reopen', () => {
   });
 });
 
+describe('add --json', () => {
+  async function cliCapture(...args: string[]) {
+    const out: string[] = [];
+    const code = await runCli(['--queue', queue, ...args, '--log', log], text => out.push(text));
+    return { code, out };
+  }
+  test('add --json prints the reopen-shaped result and persists TODO', async () => {
+    const { code, out } = await cliCapture('add', 'Json add', '--json');
+    expect(code).toBe(0);
+    expect(out).toHaveLength(1);
+    expect(JSON.parse(out[0]!)).toEqual({ number: 1, state: 'TODO', title: 'Json add', notes: [], queue });
+    expect((await loadQueue(queue)).items[0]?.state).toBe('TODO');
+    expect(await readFile(log, 'utf8')).toContain('Item 1 added: Json add');
+  });
+  test('add --json includes the --note in notes, wherever the flag appears', async () => {
+    const { code, out } = await cliCapture('add', 'Json noted', '--json', '--note', 'First note');
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!)).toEqual({ number: 1, state: 'TODO', title: 'Json noted', notes: ['First note'], queue });
+  });
+  test('add without --json keeps the human-readable output', async () => {
+    const { code, out } = await cliCapture('add', 'Human add');
+    expect(code).toBe(0);
+    expect(out).toEqual(['Added #1: Human add']);
+  });
+  test('add --json rejects extra arguments', async () => {
+    await expect(cliCapture('add', 'One', 'Two', '--json')).rejects.toThrow('Usage: add "<title>" [--note <text>] [--json]');
+  });
+});
+
 describe('claim/done/block --json', () => {
   async function cliCapture(...args: string[]) {
     const out: string[] = [];
